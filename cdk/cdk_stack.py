@@ -11,6 +11,7 @@ from aws_cdk import (
     aws_elasticloadbalancingv2 as elbv2,
     SecretValue,
     CfnOutput,
+    CfnParameter,
 )
 from constructs import Construct
 from docker_app.config_file import Config
@@ -24,6 +25,12 @@ class CdkStack(Stack):
 
         # Define prefix that will be used in some resource names
         prefix = Config.STACK_NAME
+        
+        # S3 bucket name parameter
+        s3_bucket_param = CfnParameter(self, "S3BucketName",
+                                       type="String",
+                                       description="S3 bucket name for storing generated content",
+                                       default="my-video-ad-bucket")
 
         # Create Cognito user pool
         user_pool = cognito.UserPool(self, f"{prefix}UserPool")
@@ -115,6 +122,10 @@ class CdkStack(Stack):
                     container_port=8501,
                     protocol=ecs.Protocol.TCP)],
             logging=ecs.LogDrivers.aws_logs(stream_prefix="WebContainerLogs"),
+            environment={
+                "S3_BUCKET_NAME": s3_bucket_param.value_as_string,
+                "AWS_DEFAULT_REGION": Config.DEPLOYMENT_REGION
+            }
         )
 
         service = ecs.FargateService(
@@ -128,17 +139,76 @@ class CdkStack(Stack):
                 subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS),
         )
 
-        # Grant access to Bedrock
+        # Grant access to Bedrock (including async operations for Nova Reel)
         bedrock_policy = iam.Policy(self, f"{prefix}BedrockPolicy",
                                     statements=[
                                         iam.PolicyStatement(
-                                            actions=["bedrock:InvokeModel"],
-                                            resources=["*"]
+                                            actions=[
+                                                "bedrock:InvokeModel",
+                                                "bedrock:InvokeModelWithResponseStream",
+                                                "bedrock:StartAsyncInvoke",
+                                                "bedrock:GetAsyncInvoke",
+                                                "bedrock:ListAsyncInvokes"
+                                            ],
+                                            resources=[
+                                                "*"
+                                            ]
                                         )
                                     ]
                                     )
+        
+        # Grant access to Polly for text-to-speech
+        polly_policy = iam.Policy(self, f"{prefix}PollyPolicy",
+                                  statements=[
+                                      iam.PolicyStatement(
+                                          actions=[
+                                              "polly:SynthesizeSpeech"
+                                          ],
+                                          resources=["*"]
+                                      )
+                                  ]
+                                  )
+        
+        # Grant access to S3 for file storage
+        s3_policy = iam.Policy(self, f"{prefix}S3Policy",
+                               statements=[
+                                   iam.PolicyStatement(
+                                       actions=[
+                                           "s3:GetObject",
+                                           "s3:PutObject",
+                                           "s3:DeleteObject",
+                                           "s3:ListBucket",
+                                           "s3:CreateBucket",
+                                           "s3:HeadBucket",
+                                           "s3:ListObjectsV2"
+                                       ],
+                                       resources=["*"]
+                                   )
+                               ]
+                               )
+        
+        # Grant Bedrock permission to assume service role for async operations
+        bedrock_service_policy = iam.Policy(self, f"{prefix}BedrockServicePolicy",
+                                           statements=[
+                                               iam.PolicyStatement(
+                                                   actions=[
+                                                       "iam:PassRole"
+                                                   ],
+                                                   resources=["*"],
+                                                   conditions={
+                                                       "StringEquals": {
+                                                           "iam:PassedToService": "bedrock.amazonaws.com"
+                                                       }
+                                                   }
+                                               )
+                                           ]
+                                           )
+        
         task_role = fargate_task_definition.task_role
         task_role.attach_inline_policy(bedrock_policy)
+        task_role.attach_inline_policy(polly_policy)
+        task_role.attach_inline_policy(s3_policy)
+        task_role.attach_inline_policy(bedrock_service_policy)
 
         # Grant access to read the secret in Secrets Manager
         secret.grant_read(task_role)

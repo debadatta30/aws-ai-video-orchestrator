@@ -1,16 +1,27 @@
-# deploy-streamlit-app
+# AWS Video Ad Creator with Strands Framework
 
-This app can be used as a starting point to easily create and deploy a GenAI demo, with web interface and user authentication. It is written in python only, with cdk template to deploy on AWS.
+An AI-powered video advertisement creation platform built with Streamlit and the Strands agent framework. This application automatically generates complete video advertisements using AWS services including Bedrock Nova, Polly, and S3.
 
-It deploys a basic Streamlit app, and contains the following components:
+## Features
 
-* The Streamlit app in ECS/Fargate, behind an ALB and CloudFront
-* A Cognito user pool in which you can manage users
+* **AI Agent Orchestration**: Uses Strands framework for intelligent task coordination
+* **Content Strategy Generation**: AI-powered content planning with Bedrock Nova Lite
+* **Image Generation**: Reference image creation with placeholder generation
+* **Video Creation**: Automated video generation using Amazon Bedrock Nova Reel
+* **Voice Synthesis**: Professional voiceovers with Amazon Polly
+* **Video Processing**: Automatic merging of video and audio tracks
+* **Secure Authentication**: Cognito-based user management
+* **Cloud Deployment**: ECS/Fargate deployment with CloudFront distribution
 
-By default, the Streamlit app has the following features:
+## Architecture
 
-* Authentication through Cognito
-* Connection to Bedrock 
+The application consists of:
+* Streamlit web interface with Strands agent integration
+* ECS/Fargate container deployment
+* Application Load Balancer with CloudFront distribution
+* Cognito user pool for authentication
+* S3 bucket for media storage
+* Integration with multiple AWS AI services 
 
 ## Architecture diagram
 
@@ -18,81 +29,101 @@ By default, the Streamlit app has the following features:
 
 ## Usage
 
-In the docker_app folder, you will find the streamlit app. You can run it locally or with docker.
+## Prerequisites
 
-Note: for the docker version to run, you will need to give appropriate permissions to the container for bedrock access. This is not implemented yet.
+* Python >= 3.8
+* Docker Desktop
+* AWS CLI configured with appropriate credentials
+* AWS CDK installed (`npm install -g aws-cdk`)
+* Chrome browser for development
+* AWS Account with the following services enabled:
+  * Amazon Bedrock (Nova Lite, Nova Reel models)
+  * Amazon Polly
+  * Amazon S3
+  * Amazon ECS
+  * Amazon Cognito
 
-In the main folder, you will find a cdk template to deploy the app on ECS / ALB.
+## Required AWS Permissions
 
-Prerequisites:
+Your AWS credentials need permissions for:
+* Bedrock model invocation and async operations
+* S3 bucket creation and object management
+* Polly speech synthesis
+* ECS/Fargate deployment
+* Cognito user pool management
+* CloudFront distribution management
 
-* python >= 3.8
-* docker
-* use a Chrome browser for development
-* `anthropic.claude-v2` model activated in Amazon Bedrock in your AWS account
-* the environment used to create this demo was an AWS Cloud9 m5.large instance with Amazon Linux 2023, but it should also work with other configurations. It has also been tested on a mac laptop with colima as container runtime.
-* You also need to install the AWS Command Line Interface (CLI), the AWS Cloud Development KIT (CDK), and to configure the AWS CLI on your development environment (not required if you use Cloud9, as it is already configured by default). One way to configure the AWS CLI is to get your access key through the AWS console, and use the `aws configure` command in your terminal to setup your credentials.
+## Deployment
 
-To deploy:
+1. **Configure the application**:
+   Edit `docker_app/config_file.py` and set:
+   - `STACK_NAME`: Your preferred stack name (e.g., "VideoAdCreator")
+   - `CUSTOM_HEADER_VALUE`: Random string for ALB security
 
-1. Edit `docker_app/config_file.py`, choose a `STACK_NAME` and a `CUSTOM_HEADER_VALUE`.
+2. **Install CDK dependencies**:
+   ```bash
+   python -m venv .venv
+   .venv\Scripts\activate  # Windows
+   # source .venv/bin/activate  # Linux/Mac
+   pip install -r requirements.txt
+   ```
 
-2. Install dependencies
- 
-```
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
+3. **Deploy to AWS**:
+   ```bash
+   cdk bootstrap
+   cdk deploy --parameters S3BucketName=your-bucket-name
+   ```
 
-3. Deploy the cdk template
+4. **Create Cognito user**:
+   - Go to AWS Console → Cognito → User Pools
+   - Find your user pool and create a new user
+   - Set username and temporary password
 
-```
-cdk bootstrap
-cdk deploy
-```
+5. **Access the application**:
+   - Use the CloudFront URL from the deployment output
+   - Log in with your Cognito credentials
 
-The deployment takes 5 to 10 minutes.
+## Local Development
 
-Make a note of the output, in which you will find the CloudFront distribution URL
-and the Cognito user pool id.
+1. **Set up local environment**:
+   ```bash
+   cd docker_app
+   python -m venv .venv
+   .venv\Scripts\activate
+   pip install -r requirements.txt
+   ```
 
-4. Create a user in the Cognito UserPool that has been created. You can perform this action from your AWS Console. 
-5. From your browser, connect to the CloudFront distribution url.
-6. Log in to the Streamlit app with the user you have created in Cognito.
+2. **Create `.env` file**:
+   ```
+   LOCAL_DEV=true
+   S3_BUCKET_NAME=your-bucket-name
+   AWS_DEFAULT_REGION=us-east-1
+   ```
 
-## Testing and developing in Cloud9
+3. **Run locally**:
+   ```bash
+   streamlit run streamlit_agent.py --server.port 8080
+   ```
 
-After deployment of the cdk template containing the Cognito user pool required for authentication, you can test the Streamlit app directly from Cloud9.
-You can either use docker, but this would require setting up a role with appropriate permissions, or run the Streamlit app directly in your terminal after having installed the required python dependencies.
+## How It Works
 
-To run the Streamlit app directly:
+1. **User Input**: Describe your desired video advertisement
+2. **Content Strategy**: AI generates image, video, and audio prompts
+3. **Reference Image**: Creates a placeholder reference image
+4. **Video Generation**: Nova Reel creates a 6-second video
+5. **Voiceover**: Polly synthesizes professional narration
+6. **Final Assembly**: Merges video and audio into final advertisement
 
-1. If you have activated a virtual env for deploying the cdk template, deactivate it:
+## Technology Stack
 
-```
-deactivate
-```
-
-2. cd into the streamlit-docker directory, create a new virtual env, and install dependencies:
-
-```
-cd docker_app
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-3. Launch the streamlit server
-
-```
-streamlit run app.py --server.port 8080
-```
-
-4. Click on the Preview/Preview running application button in Cloud9, and click on the button to Pop out the browser in a new window, as the Cloud9 embedded browser does not keep session cookies, which prevents the authentication mechanism to work properly.
-If the new window does not display the app, you may need to configure your browser to accept cross-site tracking cookies.
-
-5. You can now modify the streamlit app to build your own demo!
+* **Frontend**: Streamlit web framework
+* **Agent Framework**: Strands for AI orchestration
+* **AI Services**: Amazon Bedrock (Nova Lite, Nova Reel)
+* **Voice**: Amazon Polly
+* **Storage**: Amazon S3
+* **Deployment**: AWS CDK, ECS/Fargate, CloudFront
+* **Authentication**: Amazon Cognito
+* **Video Processing**: MoviePy, FFmpeg
 
 ## Some limitations
 
@@ -117,12 +148,31 @@ refer to the AWS Shared Responsibility Model and security best practices guidanc
 The developer is responsible for properly implementing and configuring these services to meet their specific security requirements.
 * Regular rotation of secrets is recommended, not implemented in this demo.
 
+## Project Structure
+
+```
+├── docker_app/
+│   ├── streamlit_agent.py      # Main Streamlit application
+│   ├── enhanced_tools.py       # AWS service integration tools
+│   ├── config_file.py         # Configuration settings
+│   ├── requirements.txt       # Python dependencies
+│   └── utils/
+│       └── auth.py           # Cognito authentication
+├── cdk/
+│   └── cdk_stack.py          # AWS infrastructure definition
+├── app.py                    # CDK application entry point
+└── README.md
+```
+
+## Contributing
+
+This is a demonstration project showcasing AI-powered video creation with AWS services and the Strands framework.
+
 ## Acknowledgments
 
-This code is inspired from:
-
-* https://github.com/tzaffi/streamlit-cdk-fargate.git
-* https://github.com/aws-samples/build-scale-generative-ai-applications-with-amazon-bedrock-workshop/
+* AWS Samples for Streamlit deployment patterns
+* Strands framework for agent orchestration
+* Amazon Bedrock team for Nova models
 
 ## Security
 
